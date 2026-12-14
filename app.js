@@ -11,11 +11,11 @@ part.onchange=()=>{
  level.value='';document.querySelector('#levels').replaceChildren(...Object.keys(buildings[part.value]||{}).map(f=>new Option(f,f)));level.oninput()
 }
 level.oninput=()=>space.replaceChildren(new Option('نامشخص',''),...(buildings[part.value]?.[level.value]||[]).map(r=>new Option(r,r)))
-import { NCC_CONFIG } from './config.js?v=7001';
-import { wgs84ToUtm39, utm39ToWgs84, normalizeHeading, projectStepCardinalSelfTest } from './utm.js?v=7001';
-import { HeadingFusion } from './headingFusion.js?v=7001';
-import { PdrEngine } from './pdr.js?v=7001';
-import { MobileMap2D } from './map2d.js?v=7001';
+import { NCC_CONFIG } from './config.js?v=7401';
+import { wgs84ToUtm39, utm39ToWgs84, normalizeHeading, projectStepCardinalSelfTest } from './utm.js?v=7401';
+import { HeadingFusion } from './headingFusion.js?v=7401';
+import { PdrEngine } from './pdr.js?v=7401';
+import { MobileMap2D } from './map2d.js?v=7401';
 
 const $ = id => document.getElementById(id);
 const PROFILE_KEY = 'ncc_mobile_profile_stage107';
@@ -350,7 +350,7 @@ function autoPdrSendEnabled() {
 
 function relayIntervalMs() {
   const uiMs = numberOr($('relayIntervalSec')?.value, (NCC_CONFIG.relay?.minSendIntervalMs || 5000) / 1000) * 1000;
-  return Math.max(5000, uiMs);
+  return $('sessionCode')?.value.trim().startsWith('L74_')?1200:Math.max(5000, uiMs);
 }
 
 function setRelayBackoff(ms, reason = 'temporary') {
@@ -568,6 +568,18 @@ function retryAfterMs(response) {
   return Number.isFinite(at) ? Math.max(0, at - Date.now()) : null;
 }
 
+function lanHost74(key){
+ if(!key.startsWith('L74_'))return ''
+ const m=/^L74_([a-f0-9]{8})_[a-f0-9]{32}$/.exec(key)
+ if(!m)throw Error('کد اتصال مستقیم ناقص است')
+ const ip=m[1].match(/../g).map(x=>parseInt(x,16))
+ if(!(ip[0]===10||ip[0]===192&&ip[1]===168||ip[0]===172&&ip[1]>=16&&ip[1]<=31))throw Error('نشانی محلی نامعتبر است')
+ return ip.join('.')
+}
+$('sessionCode').addEventListener('input',()=>{
+ try{const ip=lanHost74($('sessionCode').value.trim());$('route74').textContent=ip?'شبکه محلی · '+ip:'اینترنت · ntfy'}
+ catch(e){$('route74').textContent=e.message}
+})
 async function relayPostUnlocked(message) {
   const topic = $('sessionCode').value.trim();
   if (topic.length < 20) throw new Error('Session Code معتبر نیست یا خیلی کوتاه است.');
@@ -581,7 +593,8 @@ async function relayPostUnlocked(message) {
     throw error;
   }
 
-  const topicUrl = `${NCC_CONFIG.relayBase}/${packet.topic}`;
+  const host74=lanHost74(topic);
+  const topicUrl = host74 ? "http://"+host74+":8784/send" : `${NCC_CONFIG.relayBase}/${packet.topic}`;
   let response;
 
   try {
@@ -596,17 +609,17 @@ async function relayPostUnlocked(message) {
       topicUrl,
       {
         method: 'POST',
-        body,
+        body:host74?JSON.stringify(packet):body,
         mode: 'cors',
         credentials: 'omit',
-        redirect: 'follow',
+        redirect: 'error',
         referrerPolicy: 'no-referrer',
       },
-      Number(NCC_CONFIG.relay?.publishTimeoutMs || 30000),
+      host74?5000:Number(NCC_CONFIG.relay?.publishTimeoutMs || 30000),
     );
   } catch {
-    setRelayBackoff(10000,'network');
-    throw Error('پاسخ قطعی از سرویس دریافت نشد');
+    setRelayBackoff(Math.min(24000,3000*2**Math.min(3,relayConsecutiveFailures++))+Math.random()*800,'network');
+    throw Error(host74?'ارتباط محلی برقرار نشد. مجوز شبکه محلی، وای‌فای و پورت 8784 را بررسی کنید':'پاسخ قطعی از سرویس دریافت نشد');
   }
   if (response.status === 429) {
     relayConsecutiveFailures += 1;
@@ -632,7 +645,7 @@ async function relayPostUnlocked(message) {
       Number(NCC_CONFIG.relay?.networkRetryMs || 10000),
       `HTTP ${response.status}`,
     );
-    throw new Error(`Relay HTTP ${response.status}`);
+    if(host74&&response.status===404)throw Error('ابتدا دریافت روی رایانه را با همین کد آغاز کنید');throw new Error(`Relay HTTP ${response.status}`);
   }
 
   clearRelayBackoff();
@@ -649,6 +662,7 @@ async function relayPost(message){
   const execute=async()=>{
     const due=Math.max(relayBackoffUntil,relayNextAllowedAt);
     if(due>Date.now()) await sleepMs(due-Date.now());
+    if(message.type==='ncc_live_position' && Date.now()-message.client_timestamp_ms>75000)throw Error('موقعیت قدیمی است')
     return relayPostUnlocked(message);
   };
   const task=relaySendChain.then(execute,execute);
@@ -676,7 +690,7 @@ async function testRelayConnectivity() {
 
   await relayPost(probe);
   $('relayStatus').textContent =
-    `Relay Test: ارسال انجام شد · ${new URL(NCC_CONFIG.relayBase).host}`;
+    `Relay Test: ارسال انجام شد · ${lanHost74(topic)||new URL(NCC_CONFIG.relayBase).host}`;
   $('relayStatus').className = 'ok';
   log('RELAY CONNECTIVITY TEST SENT');
 }
@@ -988,7 +1002,7 @@ async function scanQrImage(file) {
   if (!(await processDecodedQr(decoded))) throw new Error('QR خوانده شد ولی متعلق به NCC Position نیست یا پارامترهای آن ناقص است.');
 }
 
-function stopGpsLive(){
+function stopGpsLive(){generation73++;
   if(gpsWatchId!=null) navigator.geolocation.clearWatch(gpsWatchId);
   gpsWatchId=null;
   clearInterval(gpsLivePublishTimer);
@@ -1040,16 +1054,28 @@ async function gpsCorrectPdrAndSend(useLatest=false){
   if(resume){setSource('pdr','GPS_CORRECTION');queuePdrPublish(pdr.snapshot(),'pdr-reanchor',true);}
   return g;
 }
+let gpsSending73=false,generation73=0
 async function flushGpsLivePending(){
-  if(!gpsPendingLivePosition)return;
-  const pos=gpsPendingLivePosition; gpsPendingLivePosition=null;
-  try{const p=gpsToPosition(pos);await publish(gpsPublishPayload(p),'gps');}
-  catch(e){reportError('GPS LIVE SEND',e);}
+ if(gpsSending73 || gpsWatchId==null || !gpsPendingLivePosition || navigator.onLine===false ||
+ Date.now()<Math.max(relayBackoffUntil,relayNextAllowedAt))return
+ const pos=gpsPendingLivePosition,gen=generation73
+ gpsPendingLivePosition=null
+ if(Date.now()-pos.timestamp>60000)return
+ gpsSending73=true
+ try{
+  const p=gpsToPosition(pos)
+  await publish(gpsPublishPayload(p),'gps')
+ }catch(e){
+  if(generation73===gen && gpsWatchId!=null && !gpsPendingLivePosition && Date.now()-pos.timestamp<60000)
+    gpsPendingLivePosition=pos
+  reportError('GPS LIVE SEND',e)
+ }finally{gpsSending73=false}
 }
+window.addEventListener('online',()=>void flushGpsLivePending())
 function startGpsLive(){
   stopGpsLive();
   gpsWatchId=navigator.geolocation.watchPosition(pos=>{showGps(pos);gpsPendingLivePosition=pos;},e=>reportError('GPS',e),gpsOptions(true));
-  gpsLivePublishTimer=setInterval(()=>void flushGpsLivePending(),Math.max(1000,relayIntervalMs()));
+  gpsLivePublishTimer=setInterval(()=>void flushGpsLivePending(),1000);
   $('stopGps').disabled=false;$('startGps').disabled=true;
 }
 
@@ -1144,7 +1170,7 @@ async function ensure3D(){
   if(view3dInitPromise) return view3dInitPromise;
   view3dInitPromise=(async()=>{
     $('modelStatus').textContent='در حال بارگذاری موتور Three.js…';
-    const { MobileBuilding3D } = await import('./view3d.js?v=7001');
+    const { MobileBuilding3D } = await import('./view3d.js?v=7401');
     const instance=new MobileBuilding3D($('view3d'),{
       ...NCC_CONFIG.model, transform:NCC_CONFIG.modelRuntimeTransform, qrPoints:NCC_CONFIG.qrPoints,
       verticalOffsetM:numberOr($('modelVerticalOffset').value,0),

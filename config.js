@@ -6,7 +6,7 @@ export const NCC_CONFIG = Object.freeze({
     minSendIntervalMs: 5000,
     idleHeartbeatMs: 30000,
     networkRetryMs: 10000,
-    publishTimeoutMs: 30000,
+    publishTimeoutMs: 13000,
     rateLimitBackoffMs: 60000,
     maxRateLimitBackoffMs: 240000,
   },
