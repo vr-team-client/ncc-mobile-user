@@ -1,6 +1,24 @@
+const $ = id => document.getElementById(id);
+import endpoint79 from './endpoint79.js?v=7901'
+import {watchAck79} from './ack79.js?v=7901'
+const private79=endpoint79!=='https://ntfy.sh'
+let monitor79,ackSeq79=0
+async function track79(key,m){
+ if(!monitor79)monitor79=watchAck79(key,endpoint79,relayFetchWithTimeout,(a,delay,error)=>{
+   if(key!==$('sessionCode').value.trim())return
+   if(!a){$('error79').textContent=error;return}
+   if(a.user!==$('userId').value.trim()||a.seq<ackSeq79)return
+   ackSeq79=a.seq;$('error79').textContent=''
+   $('ack79').textContent=(a.status==='ok'?'ثبت در سرور تأیید شد':'ثبت تأیید نشد · '+a.status)+' · '+a.user+' · seq '+a.seq+' · '+delay+' ms · '+new Date().toLocaleTimeString()
+ })
+ ;(await monitor79).add(m)
+}
+$('sessionCode').addEventListener('input',()=>{monitor79?.then(m=>m.close());monitor79=null;ackSeq79=0;$('ack79').textContent='منتظر تأیید'})
+$('relayTransport').textContent=private79?'HTTPS · '+new URL(endpoint79).host:'ntfy · safe-rate'
+if(private79){$('relayIntervalSec').value=1;$('relayIntervalSec').disabled=true}
 import {attach} from "./pressure.js"
 import {anchors} from './anchors.js'
-import {seal} from './secure.js?v=7801'
+import {seal} from './secure.js?v=7901'
 const runId=crypto.randomUUID?.()??String(Date.now())
 let battery=null
 navigator.getBattery?.().then(b=>{const read=()=>battery=Math.round(b.level*100);read();b.addEventListener('levelchange',read)}).catch(()=>{})
@@ -11,13 +29,12 @@ part.onchange=()=>{
  level.value='';document.querySelector('#levels').replaceChildren(...Object.keys(buildings[part.value]||{}).map(f=>new Option(f,f)));level.oninput()
 }
 level.oninput=()=>space.replaceChildren(new Option('نامشخص',''),...(buildings[part.value]?.[level.value]||[]).map(r=>new Option(r,r)))
-import { NCC_CONFIG } from './config.js?v=7801';
-import { wgs84ToUtm39, utm39ToWgs84, normalizeHeading, projectStepCardinalSelfTest } from './utm.js?v=7801';
-import { HeadingFusion } from './headingFusion.js?v=7801';
-import { PdrEngine } from './pdr.js?v=7801';
-import { MobileMap2D } from './map2d.js?v=7801';
+import { NCC_CONFIG } from './config.js?v=7901';
+import { wgs84ToUtm39, utm39ToWgs84, normalizeHeading, projectStepCardinalSelfTest } from './utm.js?v=7901';
+import { HeadingFusion } from './headingFusion.js?v=7901';
+import { PdrEngine } from './pdr.js?v=7901';
+import { MobileMap2D } from './map2d.js?v=7901';
 
-const $ = id => document.getElementById(id);
 const PROFILE_KEY = 'ncc_mobile_profile_stage107';
 const DEVICE_KEY = 'ncc_mobile_device_stage90';
 const SESSION_KEY = 'ncc_mobile_session_stage90';
@@ -185,7 +202,7 @@ function loadProfile() {
   $('modelVerticalOffset').value = data.model_vertical_offset ?? NCC_CONFIG.model.verticalOffsetM ?? 0;
   $('modelUrl').value = data.model_url || localStorage.getItem(MODEL_URL_KEY) || NCC_CONFIG.model.defaultUrl;
   if ($('autoPdrSend')) $('autoPdrSend').value = data.auto_pdr_send === false ? 'off' : 'on';
-  if ($('relayIntervalSec')) $('relayIntervalSec').value = Math.max(5.0, numberOr(data.relay_interval_sec, (NCC_CONFIG.relay?.minSendIntervalMs || 5000) / 1000));
+  if ($('relayIntervalSec')) $('relayIntervalSec').value = private79?1:Math.max(5.0, numberOr(data.relay_interval_sec, (NCC_CONFIG.relay?.minSendIntervalMs || 5000) / 1000));
 
   sessionStorage.removeItem(SESSION_KEY);
   userPhotoDataUrl = null;
@@ -354,7 +371,7 @@ function autoPdrSendEnabled() {
 
 function relayIntervalMs() {
   const uiMs = numberOr($('relayIntervalSec')?.value, (NCC_CONFIG.relay?.minSendIntervalMs || 5000) / 1000) * 1000;
-  return Math.max(5000, uiMs);
+  return private79 ? 950 : Math.max(5000, uiMs);
 }
 
 function setRelayBackoff(ms, reason = 'temporary') {
@@ -408,8 +425,9 @@ async function flushPdrPublish() {
   pdrPublishRunning = true;
   updateRelayUi();
   try {
+    if(Date.now()-job.snapshot.captured79>75000)return;
     await publishPdrState(job.snapshot, job.source);
-    relayNextAllowedAt = Date.now() + relayIntervalMs();
+    if(!private79)relayNextAllowedAt = Date.now() + relayIntervalMs();
     relayConsecutiveFailures = 0;
   } catch (e) {
     // Keep only the newest PDR coordinate. If new steps arrived while this request
@@ -432,7 +450,7 @@ async function flushPdrPublish() {
 function queuePdrPublish(state, source = 'pdr', urgent = false) {
   if (!state || !Number.isFinite(state.easting) || !Number.isFinite(state.northing)) return Promise.resolve(false);
   if (!autoPdrSendEnabled() && !urgent) return Promise.resolve(false);
-  const snapshot = JSON.parse(JSON.stringify(state));
+  const snapshot = JSON.parse(JSON.stringify(state));snapshot.captured79=Date.now();
   if (pdrPendingPublish) pdrPublishDropped += 1;
   pdrPendingPublish = { snapshot, source };
   schedulePdrFlush({ urgent });
@@ -472,7 +490,7 @@ async function publishPdrState(state, source = 'pdr') {
   return publish({
     latitude: geo.latitude,
     longitude: geo.longitude,
-    altitude: null,
+    captured:state.captured79,altitude: null,
     display_altitude: displayHeight(source,state.h),
     accuracy: null,
     speed: null,
@@ -574,12 +592,17 @@ function retryAfterMs(response) {
 
 function lanHost74(key){if(key.startsWith('L74_'))throw Error('کد LAN قدیمی است؛ کد اینترنتی جدید از سامانه بگیرید.');return '';}
 $('sessionCode').addEventListener('input',()=>{
- try{const ip=lanHost74($('sessionCode').value.trim());$('route74').textContent=ip?'شبکه محلی · '+ip:'اینترنت · ntfy'}
+ try{const ip=lanHost74($('sessionCode').value.trim());$('route74').textContent=ip?'شبکه محلی · '+ip:private79?'HTTPS · '+new URL(endpoint79).host:'اینترنت · ntfy'}
  catch(e){$('route74').textContent=e.message}
 })
 async function relayPostUnlocked(message) {
   const topic = $('sessionCode').value.trim();
   if (topic.length < 20) throw new Error('Session Code معتبر نیست یا خیلی کوتاه است.');
+  if(message.type==='ncc_live_position'){
+    message.nonce79=crypto.randomUUID()
+    await track79(topic,message)
+    $('pending79').textContent='آخرین درخواست · seq '+message.sequence
+  }
   const packet=await seal(topic,message),body=packet.body;
   void computeTopicFingerprint();
   if (Date.now() < relayBackoffUntil) {
@@ -591,7 +614,7 @@ async function relayPostUnlocked(message) {
   }
 
   const host74=lanHost74(topic);
-  const topicUrl = host74 ? "http://"+host74+":8784/send" : `${NCC_CONFIG.relayBase}/${packet.topic}`;
+  const topicUrl = host74 ? "http://"+host74+":8784/send" : `${endpoint79}/${packet.topic}`;
   let response;
 
   try {
@@ -620,7 +643,7 @@ async function relayPostUnlocked(message) {
   }
   if (response.status === 429) {
     relayConsecutiveFailures += 1;
-    if ($('relayIntervalSec') && numberOr($('relayIntervalSec').value, 5) < 5.5) {
+    if (!private79 && $('relayIntervalSec') && numberOr($('relayIntervalSec').value, 5) < 5.5) {
       $('relayIntervalSec').value = '5.5';
       saveProfile();
       log('RELAY AUTO SAFE-RATE · interval raised to 5.5s after HTTP 429');
@@ -646,7 +669,7 @@ async function relayPostUnlocked(message) {
   }
 
   clearRelayBackoff();
-  relayNextAllowedAt = Math.max(relayNextAllowedAt, Date.now() + relayIntervalMs());
+  if(!private79)relayNextAllowedAt = Math.max(relayNextAllowedAt, Date.now() + relayIntervalMs());
   sentCount += 1;
   $('sentCount').textContent = sentCount;
   $('lastSend').textContent = new Date().toLocaleTimeString();
@@ -656,10 +679,13 @@ async function relayPostUnlocked(message) {
 }
 function sleepMs(ms){ return new Promise(resolve=>setTimeout(resolve,Math.max(0,Number(ms)||0))); }
 async function relayPost(message){
+  const session79=$('sessionCode').value.trim()
   const execute=async()=>{
     const due=Math.max(relayBackoffUntil,relayNextAllowedAt);
     if(due>Date.now()) await sleepMs(due-Date.now());
     if(message.type==='ncc_live_position' && Date.now()-message.client_timestamp_ms>75000)throw Error('موقعیت قدیمی است')
+    if($('sessionCode').value.trim()!==session79)throw Error('نشست تغییر کرد')
+    if(private79)relayNextAllowedAt=Date.now()+1000;
     return relayPostUnlocked(message);
   };
   const task=relaySendChain.then(execute,execute);
@@ -687,7 +713,7 @@ async function testRelayConnectivity() {
 
   await relayPost(probe);
   $('relayStatus').textContent =
-    `Relay Test: ارسال انجام شد · ${lanHost74(topic)||new URL(NCC_CONFIG.relayBase).host}`;
+    `Relay Test: ارسال انجام شد · ${lanHost74(topic)||new URL(endpoint79).host}`;
   $('relayStatus').className = 'ok';
   log('RELAY CONNECTIVITY TEST SENT');
 }
@@ -709,7 +735,7 @@ async function publishPhoto() {
     photo: { data_url: userPhotoDataUrl, captured_at: new Date().toISOString() },
     device_id: p.device_id, session_id: p.session_id, client_timestamp_ms: Date.now(),
   };
-  const size = await relayPost(message);
+  const size = await (private79 ? relayPostUnlocked(message) : relayPost(message));
   $('relayStatus').textContent = `Relay: عکس Avatar ارسال شد · ${p.user_id}`;
   log(`PHOTO SENT user=${p.user_id} messageChars=${size}`);
 }
@@ -1176,7 +1202,7 @@ async function ensure3D(){
   if(view3dInitPromise) return view3dInitPromise;
   view3dInitPromise=(async()=>{
     $('modelStatus').textContent='در حال بارگذاری موتور Three.js…';
-    const { MobileBuilding3D } = await import('./view3d.js?v=7801');
+    const { MobileBuilding3D } = await import('./view3d.js?v=7901');
     const instance=new MobileBuilding3D($('view3d'),{
       ...NCC_CONFIG.model, transform:NCC_CONFIG.modelRuntimeTransform, qrPoints:NCC_CONFIG.qrPoints,
       verticalOffsetM:numberOr($('modelVerticalOffset').value,0),
@@ -1202,6 +1228,13 @@ async function setViewerMode(mode){
 
 async function loadModelFromUrl(){ const url=$('modelUrl').value.trim();if(!url)throw new Error('Model URL خالی است.');localStorage.setItem(MODEL_URL_KEY,url);const v=await ensure3D();await v.loadModel(url);await setViewerMode('3d'); }
 
+$('coords79').onclick=()=>{
+ const lat=$('lat79').value.trim(),lon=$('lon79').value.trim()
+ if(!lat||!lon||!(+lat>0&&+lat<84&&+lon>=48&&+lon<=54))return reportError('UTM',Error('مختصات معتبر زون ۳۹ شمالی را وارد کنید'))
+ const u=wgs84ToUtm39(+lon,+lat)
+ setQrCandidate({point_id:'MANUAL79',manual:true,epsg:32639,longitude:+lon,latitude:+lat,utm_easting:u.easting,utm_northing:u.northing,height_m:manualFloorHeight(),floor_id:level.value.trim()||null})
+ $('qrResult').scrollIntoView()
+}
 $('manualPoint').onclick=()=>{
  const q=anchors[space.value]
  if(!q)return reportError('مبدأ',Error('ساختمان، طبقه و فضای مدل را انتخاب کنید'))
@@ -1211,9 +1244,11 @@ async function applyQrAsAnchor(){
   if(!scannedQrPoint)throw new Error('QR معتبر انتخاب نشده است.');
   stopGpsLive(); const q=scannedQrPoint; const resume=pdr.active;
   if(q.floor_id){
-    part.value=q.floor_id.split('_')[0];part.onchange();level.value=q.floor_id;level.oninput()
+    if(q.floor_id.includes('_')){part.value=q.floor_id.split('_')[0];part.onchange()}
+    level.value=q.floor_id;level.oninput()
     if(anchors[q.point_id])space.value=q.point_id
   }
+  if(!q.manual&&Number.isFinite(q.height_m))$('avatarHeightMode').value='anchor';
   reanchorPdr({point_id:q.point_id,e:q.utm_easting,n:q.utm_northing,h:numberOr(q.height_m,0),longitude:q.longitude,latitude:q.latitude,epsg:q.epsg,floor_id:q.floor_id},q.point_id,resume);
   setSource('qr-correction',q.point_id);
   await publish({latitude:q.latitude,longitude:q.longitude,display_altitude:q.height_m,heading:currentHeading(),utm_easting:q.utm_easting,utm_northing:q.utm_northing},q.manual?'manual':'qr-correction',{qr_point_id:q.manual?null:q.point_id,qr_epsg:q.epsg,display_altitude:q.height_m,pdr_anchor_id:q.point_id,pdr_step_count:0,pdr_distance_m:0});
