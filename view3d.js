@@ -126,6 +126,26 @@ export class MobileBuilding3D {
   setFollow(value) { this.follow = Boolean(value); }
   setVerticalOffset(value) { this.verticalOffsetM = Number(value || 0); }
 
+  syncDatum(){
+    if(!this.modelRoot || !this.originalY)return
+    this.modelRoot.position.y=this.originalY.y-(this.transform.floorY??0)
+    this.modelRoot.updateMatrixWorld(true)
+  }
+  async localPerson(file,height){
+    if(!file || file.size>80000000 || !(height>=1 && height<=2.5))throw Error('فایل یا قد نامعتبر')
+    const data=await file.arrayBuffer(),dv=new DataView(data)
+    if(dv.getUint32(0,true)!==0x46546c67)throw Error('یک GLB مستقل انتخاب کنید')
+    const meta=JSON.parse(new TextDecoder().decode(new Uint8Array(data,20,dv.getUint32(12,true))))
+    if([...(meta.images||[]),...(meta.buffers||[])].some(a=>a.uri&&!a.uri.startsWith('data:')))throw Error('منابع خارجی مجاز نیست')
+    const gltf=await new GLTFLoader().parseAsync(data,'')
+    const root=gltf.scene,box=new THREE.Box3().setFromObject(root,true),h=box.max.y-box.min.y
+    if(!Number.isFinite(h)||h<=0)throw Error('ارتفاع مدل نامعتبر است')
+    const scaled=new THREE.Group(),center=box.getCenter(new THREE.Vector3())
+    root.position.sub(new THREE.Vector3(center.x,box.min.y,center.z))
+    scaled.add(root);scaled.scale.setScalar(height/h)
+    this.avatar.clear();this.avatar.add(scaled);this.avatarPhoto=null
+    this.#status('آواتار محلی آماده شد')
+  }
   async loadModel(urlOrFile) {
     await this.init();
     if (this.modelRoot) { this.scene.remove(this.modelRoot); this.modelRoot = null; }
@@ -137,13 +157,13 @@ export class MobileBuilding3D {
     try {
       const loader = new GLTFLoader();
       const draco = new DRACOLoader();
-      draco.setDecoderPath('https://www.gstatic.com/draco/v1/decoders/');
+      draco.setDecoderPath('./vendor/draco/');
       loader.setDRACOLoader(draco);
       const gltf = await loader.loadAsync(url);
       draco.dispose();
       const root = gltf.scene || gltf.scenes?.[0];
       if (!root) throw new Error('GLB scene not found.');
-      this.modelRoot = root;
+      this.modelRoot = root;this.originalY={y:root.position.y};this.syncDatum();
       root.traverse(o => { if (o.isMesh) { o.frustumCulled = true; o.castShadow = false; o.receiveShadow = false; } });
       this.scene.add(root); root.updateMatrixWorld(true);
       this.fitModel();
@@ -172,7 +192,7 @@ export class MobileBuilding3D {
   setPosition(position, { appendPath = true } = {}) {
     if (!position || !Number.isFinite(position.easting) || !Number.isFinite(position.northing)) return;
     const here = runtimeUtmToModel(position.easting, position.northing, this.transform);
-    const y = Number(position.h || 0) + this.verticalOffsetM;
+    const y = Number(position.h || 0)/(this.transform.verticalScale||1) + this.verticalOffsetM;
     this.avatar.visible = true; this.avatar.position.set(here.x, y, here.z);
 
     const nextUtm = projectStep(position.easting, position.northing, 1, position.headingDeg || 0);

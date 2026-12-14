@@ -11,18 +11,15 @@ export const NCC_CONFIG = Object.freeze({
     maxRateLimitBackoffMs: 240000,
   },
   map: {
-    center: [51.33318, 35.69739],
-    zoom: 20,
-    minZoom: 16,
+    center: [53, 32],
+    zoom: 5,
+    minZoom: 4,
     maxZoom: 22,
     rasterTiles: [
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     ],
   },
   qrPoints: [
-    { id: 'NCC_QR_L1', lon: 51.3333354, lat: 35.6973805, e: 530157.137, n: 3950435.561, h: 1.755, epsg: 32639 },
-    { id: 'NCC_QR_L2', lon: 51.3330147, lat: 35.6974028, e: 530128.118, n: 3950437.940, h: 1.757, epsg: 32639 },
-    { id: 'NCC_QR_L3', lon: 51.3330614, lat: 35.6973830, e: 530132.348, n: 3950435.758, h: 1.777, epsg: 32639 },
   ],
   pdr: {
     stepLengthM: 0.70,
@@ -58,13 +55,10 @@ export const NCC_CONFIG = Object.freeze({
   // used by the NCC backend. Keeping them identical ensures that PDR positions
   // sent by the phone resolve to the same model X/Z used by Desktop/XR avatars.
   modelRuntimeTransform: {
-    A: 1.001291223339,
-    B: -0.053002028959,
-    TE: 530195.239973,
-    TN: 3950441.563611,
+    A:1,B:0,TE:0,TN:0,
   },
   model: {
-    defaultUrl: './assets/ncc_building.glb',
+    defaultUrl: '',
     verticalOffsetM: 0,
     avatarHeightM: 1.72,
     gridSizeM: 80,

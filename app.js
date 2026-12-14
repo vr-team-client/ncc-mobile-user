@@ -1,8 +1,21 @@
-import { NCC_CONFIG } from './config.js?v=1077';
-import { wgs84ToUtm39, utm39ToWgs84, normalizeHeading, projectStepCardinalSelfTest } from './utm.js?v=1077';
-import { HeadingFusion } from './headingFusion.js?v=1077';
-import { PdrEngine } from './pdr.js?v=1077';
-import { MobileMap2D } from './map2d.js?v=1077';
+import {attach} from "./pressure.js"
+import {anchors} from './anchors.js'
+import {seal} from './secure.js'
+const runId=crypto.randomUUID?.()??String(Date.now())
+let battery=null
+navigator.getBattery?.().then(b=>{const read=()=>battery=Math.round(b.level*100);read();b.addEventListener('levelchange',read)}).catch(()=>{})
+const buildings=Object.create(null)
+const part=document.querySelector('#part'),space=document.querySelector('#space'),level=document.querySelector('#floorId')
+for(const id in buildings)part.add(new Option(id,id))
+part.onchange=()=>{
+ level.value='';document.querySelector('#levels').replaceChildren(...Object.keys(buildings[part.value]||{}).map(f=>new Option(f,f)));level.oninput()
+}
+level.oninput=()=>space.replaceChildren(new Option('نامشخص',''),...(buildings[part.value]?.[level.value]||[]).map(r=>new Option(r,r)))
+import { NCC_CONFIG } from './config.js?v=7001';
+import { wgs84ToUtm39, utm39ToWgs84, normalizeHeading, projectStepCardinalSelfTest } from './utm.js?v=7001';
+import { HeadingFusion } from './headingFusion.js?v=7001';
+import { PdrEngine } from './pdr.js?v=7001';
+import { MobileMap2D } from './map2d.js?v=7001';
 
 const $ = id => document.getElementById(id);
 const PROFILE_KEY = 'ncc_mobile_profile_stage107';
@@ -86,7 +99,7 @@ async function computeTopicFingerprint() {
 }
 
 function cleanTopic(value) { return String(value || '').trim().replace(/[^A-Za-z0-9_-]/g, ''); }
-function numberOrNull(value) { const n = Number(value); return Number.isFinite(n) ? n : null; }
+function numberOrNull(value) { if(value==null||value==="")return null; const n = Number(value); return Number.isFinite(n) ? n : null; }
 function numberOr(value, fallback) { const n = Number(value); return Number.isFinite(n) ? n : fallback; }
 function randomId(prefix) {
   const core = (globalThis.crypto?.randomUUID?.() || `${Date.now()}_${Math.random()}`)
@@ -112,7 +125,7 @@ function profile() {
     weight_kg: numberOrNull($('weightKg').value),
     floor_id: $('floorId').value.trim() || null,
     device_id: deviceId(),
-    session_id: deviceId(),
+    session_id: runId, building_id: $("part").value||null, room_id:$("space").value||null,
   };
 }
 
@@ -151,10 +164,11 @@ function loadProfile() {
   $('label').value = data.label || 'Mobile User';
   $('gender').value = data.gender || 'unknown';
   $('role').value = data.role || 'visitor';
-  $('avatarId').value = data.avatar_id || '';
-  $('heightCm').value = data.height_cm ?? 175;
-  $('weightKg').value = data.weight_kg ?? 75;
-  $('floorId').value = data.floor_id || '';
+  $('avatarId').value = (!data.avatar_id || data.avatar_id==='Habil_v6')?'Esmaiel':data.avatar_id;
+  $('heightCm').value = data.height_cm ?? '';
+  $('weightKg').value = data.weight_kg ?? '';
+  part.value=data.building_id||'';part.onchange()
+  level.value=data.floor_id||'';level.oninput();space.value=data.room_id||'';
   $('manualHeading').value = data.manual_heading ?? 90;
   $('initialHeading').value = data.initial_heading ?? data.manual_heading ?? 90;
   $('accuracyWarn').value = data.accuracy_warn ?? 50;
@@ -169,16 +183,8 @@ function loadProfile() {
   if ($('autoPdrSend')) $('autoPdrSend').value = data.auto_pdr_send === false ? 'off' : 'on';
   if ($('relayIntervalSec')) $('relayIntervalSec').value = Math.max(5.0, numberOr(data.relay_interval_sec, (NCC_CONFIG.relay?.minSendIntervalMs || 5000) / 1000));
 
-  const storedSession = sessionStorage.getItem(SESSION_KEY) || '';
-  if (storedSession) $('sessionCode').value = storedSession;
-  const query = new URLSearchParams(location.search);
-  const querySession = cleanTopic(query.get('session') || '');
-  if (querySession.length >= 20) {
-    $('sessionCode').value = querySession;
-    sessionStorage.setItem(SESSION_KEY, querySession);
-  }
-
-  userPhotoDataUrl = localStorage.getItem(PHOTO_KEY) || null;
+  sessionStorage.removeItem(SESSION_KEY);
+  userPhotoDataUrl = null;
   updatePhotoPreview();
 
   const qrPoint = parseQrUrl(location.href);
@@ -541,8 +547,8 @@ function buildMessage(coords, source = 'gps', extra = {}) {
     },
     device_id: p.device_id,
     session_id: p.session_id,
-    client_timestamp_ms: Date.now(),
-    client_timestamp: new Date().toISOString(),
+    client_timestamp_ms: coords.captured??Date.now(), battery_pct:battery,
+    client_timestamp: new Date(coords.captured??Date.now()).toISOString(),
   };
 }
 
@@ -563,16 +569,10 @@ function retryAfterMs(response) {
 }
 
 async function relayPostUnlocked(message) {
-  const topic = cleanTopic($('sessionCode').value);
+  const topic = $('sessionCode').value.trim();
   if (topic.length < 20) throw new Error('Session Code معتبر نیست یا خیلی کوتاه است.');
-  sessionStorage.setItem(SESSION_KEY, topic);
+  const packet=await seal(topic,message),body=packet.body;
   void computeTopicFingerprint();
-
-  const body = JSON.stringify(message);
-  if (body.length > MAX_RELAY_MESSAGE_CHARS) {
-    throw new Error(`پیام برای Relay بزرگ است (${body.length} chars).`);
-  }
-
   if (Date.now() < relayBackoffUntil) {
     const error = new Error(
       `Relay در Backoff است؛ ${Math.ceil((relayBackoffUntil - Date.now()) / 1000)} ثانیه باقی مانده.`
@@ -581,7 +581,7 @@ async function relayPostUnlocked(message) {
     throw error;
   }
 
-  const topicUrl = `${NCC_CONFIG.relayBase}/${encodeURIComponent(topic)}`;
+  const topicUrl = `${NCC_CONFIG.relayBase}/${packet.topic}`;
   let response;
 
   try {
@@ -604,52 +604,10 @@ async function relayPostUnlocked(message) {
       },
       Number(NCC_CONFIG.relay?.publishTimeoutMs || 30000),
     );
-  } catch (firstError) {
-    /*
-     * Last-resort browser transport:
-     * If the network/proxy lets the POST leave the phone but CORS hides the
-     * response, no-cors still sends the payload. The returned response is
-     * opaque, so this is treated as "sent-unverified", not a verified ACK.
-     */
-    try {
-      await relayFetchWithTimeout(
-        topicUrl,
-        {
-          method: 'POST',
-          body,
-          mode: 'no-cors',
-          credentials: 'omit',
-          redirect: 'follow',
-          referrerPolicy: 'no-referrer',
-        },
-        Number(NCC_CONFIG.relay?.publishTimeoutMs || 30000),
-      );
-
-      clearRelayBackoff();
-      relayNextAllowedAt = Math.max(relayNextAllowedAt, Date.now() + relayIntervalMs());
-      sentCount += 1;
-      $('sentCount').textContent = sentCount;
-      $('lastSend').textContent = `${new Date().toLocaleTimeString()} *`;
-      $('relayStatus').textContent =
-        'Relay: پیام از مسیر no-cors ارسال شد؛ ACK مرورگر قابل مشاهده نیست، دریافت PC را بررسی کنید.';
-      $('relayStatus').className = 'warn';
-      log(`RELAY SENT-UNVERIFIED no-cors · seq=${message.sequence ?? '-'} · first=${firstError?.name || firstError}`);
-      updateRelayUi();
-      return body.length;
-    } catch (secondError) {
-      relayConsecutiveFailures += 1;
-      const base = Number(NCC_CONFIG.relay?.networkRetryMs || 10000);
-      setRelayBackoff(
-        Math.min(base * Math.max(1, relayConsecutiveFailures), 60000),
-        'fetch/network',
-      );
-      const why = secondError?.name === 'AbortError'
-        ? 'timeout'
-        : (secondError?.message || secondError);
-      throw new Error(`ارتباط با Relay برقرار نشد: ${why}`);
-    }
+  } catch {
+    setRelayBackoff(10000,'network');
+    throw Error('پاسخ قطعی از سرویس دریافت نشد');
   }
-
   if (response.status === 429) {
     relayConsecutiveFailures += 1;
     if ($('relayIntervalSec') && numberOr($('relayIntervalSec').value, 5) < 5.5) {
@@ -699,9 +657,9 @@ async function relayPost(message){
 }
 
 async function testRelayConnectivity() {
-  const topic = cleanTopic($('sessionCode').value);
+  const topic = $('sessionCode').value.trim();
   if (topic.length < 20) throw new Error('ابتدا Session Code معتبر را وارد کنید.');
-  const url = `${NCC_CONFIG.relayBase}/${encodeURIComponent(topic)}`;
+  
 
   $('relayStatus').textContent = 'Relay Test: در حال ارسال پیام تست...';
   $('relayStatus').className = '';
@@ -770,6 +728,8 @@ async function compressFacePhoto(file) {
 
 function pointFromParams(params) {
   if (params.get('nccqr') !== '1') return null;
+  if(params.has('v5'))return Object.hasOwn(anchors,params.get('v5'))?anchors[params.get('v5')]:null
+  if(!['lat','lon','e','n'].every(k=>params.get(k)?.trim()))return null
   const point = {
     point_id: params.get('id') || 'NCC_QR',
     longitude: Number(params.get('lon')),
@@ -782,6 +742,9 @@ function pointFromParams(params) {
   };
   if (![point.longitude, point.latitude, point.utm_easting, point.utm_northing].every(Number.isFinite)) return null;
   if (Math.abs(point.latitude) > 90 || Math.abs(point.longitude) > 180) return null;
+  if(point.epsg!==32639||!Number.isFinite(point.height_m))return null
+  const expected=wgs84ToUtm39(point.longitude,point.latitude)
+  if(Math.hypot(expected.easting-point.utm_easting,expected.northing-point.utm_northing)>3)return null
   return point;
 }
 function parseQrUrl(text) {
@@ -821,8 +784,7 @@ async function loadJsQrFallback() {
   if (qrJsQrLoadPromise) return qrJsQrLoadPromise;
   qrJsQrLoadPromise = (async () => {
     const urls = [
-      'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js',
-      'https://unpkg.com/jsqr@1.4.0/dist/jsQR.js',
+      './jsQR.js',
     ];
     for (const url of urls) {
       try {
@@ -1051,7 +1013,7 @@ async function getFreshGps(){
 }
 function gpsToPosition(pos){
   const c=pos.coords,utm=wgs84ToUtm39(c.longitude,c.latitude);
-  return {source:'gps',latitude:c.latitude,longitude:c.longitude,easting:utm.easting,northing:utm.northing,h:numberOr(c.altitude,0),headingDeg:Number.isFinite(c.heading)?normalizeHeading(c.heading):currentHeading(),accuracy:c.accuracy,altitude:c.altitude,altitudeAccuracy:c.altitudeAccuracy,speed:c.speed};
+  return {source:'gps',captured:pos.timestamp,latitude:c.latitude,longitude:c.longitude,easting:utm.easting,northing:utm.northing,h:0,headingDeg:Number.isFinite(c.heading)?normalizeHeading(c.heading):currentHeading(),accuracy:c.accuracy,altitude:c.altitude,altitudeAccuracy:c.altitudeAccuracy,speed:c.speed};
 }
 function showGps(pos){
   latestGps=pos; latestGpsAtMs=Date.now(); $('gpsAsAnchor').disabled=false;
@@ -1060,7 +1022,7 @@ function showGps(pos){
   $('viewerStatus').textContent=`GPS · accuracy ${Number(pos.coords.accuracy).toFixed(1)} m${pos.coords.accuracy>warn?' · ضعیف':''}`;
   return p;
 }
-function gpsPublishPayload(p){return {latitude:p.latitude,longitude:p.longitude,altitude:p.altitude,display_altitude:p.h,accuracy:p.accuracy,altitudeAccuracy:p.altitudeAccuracy,speed:p.speed,heading:p.headingDeg,utm_easting:p.easting,utm_northing:p.northing};}
+function gpsPublishPayload(p){return {captured:p.captured,latitude:p.latitude,longitude:p.longitude,altitude:p.altitude,display_altitude:0,accuracy:p.accuracy,altitudeAccuracy:p.altitudeAccuracy,speed:p.speed,heading:p.headingDeg,utm_easting:p.easting,utm_northing:p.northing};}
 async function gpsOnceAndSend(){const pos=await getFreshGps();const p=showGps(pos);await publish(gpsPublishPayload(p),'gps');return p;}
 function reanchorPdr(anchor,label,resume){
   const wasActive=Boolean(resume&&pdr.active);
@@ -1182,7 +1144,7 @@ async function ensure3D(){
   if(view3dInitPromise) return view3dInitPromise;
   view3dInitPromise=(async()=>{
     $('modelStatus').textContent='در حال بارگذاری موتور Three.js…';
-    const { MobileBuilding3D } = await import('./view3d.js?v=1077');
+    const { MobileBuilding3D } = await import('./view3d.js?v=7001');
     const instance=new MobileBuilding3D($('view3d'),{
       ...NCC_CONFIG.model, transform:NCC_CONFIG.modelRuntimeTransform, qrPoints:NCC_CONFIG.qrPoints,
       verticalOffsetM:numberOr($('modelVerticalOffset').value,0),
@@ -1208,12 +1170,21 @@ async function setViewerMode(mode){
 
 async function loadModelFromUrl(){ const url=$('modelUrl').value.trim();if(!url)throw new Error('Model URL خالی است.');localStorage.setItem(MODEL_URL_KEY,url);const v=await ensure3D();await v.loadModel(url);await setViewerMode('3d'); }
 
+$('manualPoint').onclick=()=>{
+ const q=anchors[space.value]
+ if(!q)return reportError('مبدأ',Error('ساختمان، طبقه و فضای مدل را انتخاب کنید'))
+ setQrCandidate({...q,manual:true});$('qrResult').scrollIntoView()
+}
 async function applyQrAsAnchor(){
   if(!scannedQrPoint)throw new Error('QR معتبر انتخاب نشده است.');
   stopGpsLive(); const q=scannedQrPoint; const resume=pdr.active;
+  if(q.floor_id){
+    part.value=q.floor_id.split('_')[0];part.onchange();level.value=q.floor_id;level.oninput()
+    if(anchors[q.point_id])space.value=q.point_id
+  }
   reanchorPdr({point_id:q.point_id,e:q.utm_easting,n:q.utm_northing,h:numberOr(q.height_m,0),longitude:q.longitude,latitude:q.latitude,epsg:q.epsg,floor_id:q.floor_id},q.point_id,resume);
   setSource('qr-correction',q.point_id);
-  await publish({latitude:q.latitude,longitude:q.longitude,display_altitude:q.height_m,heading:currentHeading(),utm_easting:q.utm_easting,utm_northing:q.utm_northing},'qr-correction',{qr_point_id:q.point_id,qr_epsg:q.epsg,display_altitude:q.height_m,pdr_anchor_id:q.point_id,pdr_step_count:0,pdr_distance_m:0});
+  await publish({latitude:q.latitude,longitude:q.longitude,display_altitude:q.height_m,heading:currentHeading(),utm_easting:q.utm_easting,utm_northing:q.utm_northing},q.manual?'manual':'qr-correction',{qr_point_id:q.manual?null:q.point_id,qr_epsg:q.epsg,display_altitude:q.height_m,pdr_anchor_id:q.point_id,pdr_step_count:0,pdr_distance_m:0});
   if(resume){setSource('pdr',q.point_id);queuePdrPublish(pdr.snapshot(),'pdr-reanchor',true);}
   scannedQrPoint=null;$('applyQr').disabled=true;$('cancelQr').disabled=true;$('qrResult').style.display='none';
   log(`PDR QR CORRECTION ${q.point_id} · sent · resume=${resume?'YES':'NO'}`);
@@ -1227,7 +1198,7 @@ async function applyGpsAsAnchor(){return gpsCorrectPdrAndSend(true);}
 $('saveProfile').onclick=saveProfile;
 $('avatarId').oninput=()=>updatePhotoPreview();
 $('takePhoto').onclick=()=>$('photoInput').click();
-$('photoInput').onchange=async e=>{try{const f=e.target.files?.[0];if(!f)return;userPhotoDataUrl=await compressFacePhoto(f);if(!userPhotoDataUrl||userPhotoDataUrl.length>3000)throw new Error('فشرده‌سازی عکس کافی نبود.');localStorage.setItem(PHOTO_KEY,userPhotoDataUrl);updatePhotoPreview();log(`PHOTO READY chars=${userPhotoDataUrl.length}`);}catch(err){reportError('PHOTO',err);}finally{e.target.value='';}};
+$('photoInput').onchange=async e=>{try{const f=e.target.files?.[0];if(!f)return;userPhotoDataUrl=await compressFacePhoto(f);if(!userPhotoDataUrl||userPhotoDataUrl.length>2450)throw new Error('فشرده‌سازی عکس کافی نبود.');updatePhotoPreview();log(`PHOTO READY chars=${userPhotoDataUrl.length}`);}catch(err){reportError('PHOTO',err);}finally{e.target.value='';}};
 $('sendPhoto').onclick=()=>publishPhoto().catch(e=>reportError('PHOTO SEND',e));
 $('clearPhoto').onclick=()=>{userPhotoDataUrl=null;localStorage.removeItem(PHOTO_KEY);updatePhotoPreview();log('LOCAL PHOTO CLEARED');};
 $('sendCurrentPosition').onclick=()=>sendCurrentPositionNow().catch(e=>reportError('MANUAL SEND',e));
@@ -1247,7 +1218,7 @@ $('stopGps').onclick=stopGpsLive;
 $('gpsAsAnchor').onclick=()=>applyGpsAsAnchor().catch(e=>reportError('GPS ANCHOR',e));
 $('startQr').onclick=()=>startQrCamera().catch(e=>reportError('QR CAMERA',e));
 $('stopQr').onclick=stopQrCamera;
-$('applyQr').onclick=()=>{try{applyQrAsAnchor();}catch(e){reportError('QR APPLY',e);}};
+$('applyQr').onclick=()=>{applyQrAsAnchor().catch(e=>reportError('QR APPLY',e));};
 $('cancelQr').onclick=cancelQr;
 $('scanQrImage').onclick=()=>$('qrImageInput').click();
 $('qrImageInput').onchange=e=>{const f=e.target.files?.[0];if(f)scanQrImage(f).catch(err=>reportError('QR IMAGE',err));e.target.value='';};
@@ -1307,3 +1278,28 @@ const __cardinalTest = projectStepCardinalSelfTest(); if(!__cardinalTest.ok) con
     bind();
   }
 })();
+
+attach(anchors)
+$('catalog').onchange=async e=>{
+ try{
+  const {points,transform,datum}=JSON.parse(await e.target.files[0].text())
+  if(datum!=='NCC-Zero-7')throw Error();const entries=Object.entries(points)
+  if(!entries.length||!['A','B','TE','TN','verticalScale','floorY'].every(k=>Number.isFinite(transform[k]))||!entries.every(([k,v])=>k===v.point_id&&k.startsWith(v.floor_id+'_')&&/^N[0-9]+_[FB][0-9]+_[RC][0-9]+$/.test(k)&&v.floor_id===k.split('_').slice(0,2).join('_')&&[v.longitude,v.latitude,v.utm_easting,v.utm_northing,v.height_m].every(Number.isFinite)))throw Error()
+  for(const k of ['A','B','TE','TN','verticalScale','floorY'])NCC_CONFIG.modelRuntimeTransform[k]=transform[k]
+  for(const key of Object.keys(anchors))delete anchors[key];Object.assign(anchors,points);view3d?.syncDatum()
+  for(const key of Object.keys(buildings))delete buildings[key]
+  for(const [id,q] of entries){
+    const floors=buildings[id.split('_')[0]]??=Object.create(null)
+    ;(floors[q.floor_id]??=[]).push(id)
+  }
+  part.replaceChildren(new Option('محوطه / سایر',''),...Object.keys(buildings).sort().map(k=>new Option(k,k)))
+  part.onchange()
+  $('result').textContent=entries.length+' نقطه آماده شد'
+ }catch{$('result').textContent='فایل NCC-Zero.json نسخه ۷ لازم است'}
+}
+$('localPerson').onchange=async e=>{
+ try{
+  await setViewerMode('3d')
+  await (await ensure3D()).localPerson(e.target.files[0],Number($('localHeight').value))
+ }catch(err){reportError('GLB',err)}
+}

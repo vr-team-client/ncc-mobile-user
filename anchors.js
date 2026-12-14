@@ -1,0 +1,1 @@
+export const anchors=Object.create(null)

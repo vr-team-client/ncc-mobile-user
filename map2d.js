@@ -1,11 +1,4 @@
-const MAPLIBRE_URLS = [
-  'https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js',
-  'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js',
-];
-const MAPLIBRE_CSS_URLS = [
-  'https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css',
-  'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css',
-];
+const MAPLIBRE_URLS = ["./vendor/maplibre-gl.js"]; const MAPLIBRE_CSS_URLS = ["./vendor/maplibre-gl.css"];
 
 function loadScript(url) {
   return new Promise((resolve, reject) => {
