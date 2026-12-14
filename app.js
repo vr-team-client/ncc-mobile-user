@@ -11,11 +11,11 @@ part.onchange=()=>{
  level.value='';document.querySelector('#levels').replaceChildren(...Object.keys(buildings[part.value]||{}).map(f=>new Option(f,f)));level.oninput()
 }
 level.oninput=()=>space.replaceChildren(new Option('نامشخص',''),...(buildings[part.value]?.[level.value]||[]).map(r=>new Option(r,r)))
-import { NCC_CONFIG } from './config.js?v=7401';
-import { wgs84ToUtm39, utm39ToWgs84, normalizeHeading, projectStepCardinalSelfTest } from './utm.js?v=7401';
-import { HeadingFusion } from './headingFusion.js?v=7401';
-import { PdrEngine } from './pdr.js?v=7401';
-import { MobileMap2D } from './map2d.js?v=7401';
+import { NCC_CONFIG } from './config.js?v=7501';
+import { wgs84ToUtm39, utm39ToWgs84, normalizeHeading, projectStepCardinalSelfTest } from './utm.js?v=7501';
+import { HeadingFusion } from './headingFusion.js?v=7501';
+import { PdrEngine } from './pdr.js?v=7501';
+import { MobileMap2D } from './map2d.js?v=7501';
 
 const $ = id => document.getElementById(id);
 const PROFILE_KEY = 'ncc_mobile_profile_stage107';
@@ -699,7 +699,7 @@ async function publish(coords, source = 'gps', extra = {}) {
   const message = buildMessage(coords, source, extra);
   if (!Number.isFinite(message.position.latitude) || !Number.isFinite(message.position.longitude)) throw new Error('Latitude/Longitude معتبر نیست.');
   await relayPost(message);
-  $('relayStatus').textContent = `Relay: ${source} ارسال شد · ${message.profile.user_id} · seq ${message.sequence}`;
+  $('relayStatus').textContent = `Relay: ${source} تحویل واسط شد (تأیید نمایش در سامانه لازم است) · ${message.profile.user_id} · seq ${message.sequence}`;
   log(`POSITION ${source} user=${message.profile.user_id} E=${message.position.utm_easting ?? '-'} N=${message.position.utm_northing ?? '-'}`);
   return message;
 }
@@ -1170,7 +1170,7 @@ async function ensure3D(){
   if(view3dInitPromise) return view3dInitPromise;
   view3dInitPromise=(async()=>{
     $('modelStatus').textContent='در حال بارگذاری موتور Three.js…';
-    const { MobileBuilding3D } = await import('./view3d.js?v=7401');
+    const { MobileBuilding3D } = await import('./view3d.js?v=7501');
     const instance=new MobileBuilding3D($('view3d'),{
       ...NCC_CONFIG.model, transform:NCC_CONFIG.modelRuntimeTransform, qrPoints:NCC_CONFIG.qrPoints,
       verticalOffsetM:numberOr($('modelVerticalOffset').value,0),
