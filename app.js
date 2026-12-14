@@ -1,6 +1,6 @@
 import {attach} from "./pressure.js"
 import {anchors} from './anchors.js'
-import {seal} from './secure.js'
+import {seal} from './secure.js?v=7701'
 const runId=crypto.randomUUID?.()??String(Date.now())
 let battery=null
 navigator.getBattery?.().then(b=>{const read=()=>battery=Math.round(b.level*100);read();b.addEventListener('levelchange',read)}).catch(()=>{})
@@ -11,11 +11,11 @@ part.onchange=()=>{
  level.value='';document.querySelector('#levels').replaceChildren(...Object.keys(buildings[part.value]||{}).map(f=>new Option(f,f)));level.oninput()
 }
 level.oninput=()=>space.replaceChildren(new Option('نامشخص',''),...(buildings[part.value]?.[level.value]||[]).map(r=>new Option(r,r)))
-import { NCC_CONFIG } from './config.js?v=7601';
-import { wgs84ToUtm39, utm39ToWgs84, normalizeHeading, projectStepCardinalSelfTest } from './utm.js?v=7601';
-import { HeadingFusion } from './headingFusion.js?v=7601';
-import { PdrEngine } from './pdr.js?v=7601';
-import { MobileMap2D } from './map2d.js?v=7601';
+import { NCC_CONFIG } from './config.js?v=7701';
+import { wgs84ToUtm39, utm39ToWgs84, normalizeHeading, projectStepCardinalSelfTest } from './utm.js?v=7701';
+import { HeadingFusion } from './headingFusion.js?v=7701';
+import { PdrEngine } from './pdr.js?v=7701';
+import { MobileMap2D } from './map2d.js?v=7701';
 
 const $ = id => document.getElementById(id);
 const PROFILE_KEY = 'ncc_mobile_profile_stage107';
@@ -1047,7 +1047,7 @@ async function gpsCorrectPdrAndSend(useLatest=false){
   if(resume){setSource('pdr','GPS_CORRECTION');queuePdrPublish(pdr.snapshot(),'pdr-reanchor',true);}
   return g;
 }
-let gpsSending73=false,generation73=0
+let gpsSending73=false,generation73=0,gpsRefresh77=false,lastFreshRequest77=0
 async function flushGpsLivePending(){
  if(gpsSending73 || gpsWatchId==null || !gpsPendingLivePosition || navigator.onLine===false ||
  Date.now()<Math.max(relayBackoffUntil,relayNextAllowedAt))return
@@ -1068,7 +1068,16 @@ window.addEventListener('online',()=>void flushGpsLivePending())
 function startGpsLive(){
   stopGpsLive();
   gpsWatchId=navigator.geolocation.watchPosition(pos=>{showGps(pos);gpsPendingLivePosition=pos;},e=>reportError('GPS',e),gpsOptions(true));
-  gpsLivePublishTimer=setInterval(()=>void flushGpsLivePending(),1000);
+  gpsLivePublishTimer=setInterval(()=>{
+    void flushGpsLivePending();
+    if(gpsWatchId==null||gpsRefresh77||Date.now()-Number(latestGps?.timestamp||0)<18000||Date.now()-lastFreshRequest77<18000)return;
+    gpsRefresh77=true;lastFreshRequest77=Date.now();const gen=generation73;
+    getFreshGps().then(pos=>{
+      if(gen===generation73&&gpsWatchId!=null&&pos.timestamp>Number(latestGps?.timestamp||0)){
+        showGps(pos);gpsPendingLivePosition=pos;
+      }
+    }).catch(e=>reportError('GPS REFRESH',e)).finally(()=>gpsRefresh77=false);
+  },1000);
   $('stopGps').disabled=false;$('startGps').disabled=true;
 }
 
@@ -1163,7 +1172,7 @@ async function ensure3D(){
   if(view3dInitPromise) return view3dInitPromise;
   view3dInitPromise=(async()=>{
     $('modelStatus').textContent='در حال بارگذاری موتور Three.js…';
-    const { MobileBuilding3D } = await import('./view3d.js?v=7601');
+    const { MobileBuilding3D } = await import('./view3d.js?v=7701');
     const instance=new MobileBuilding3D($('view3d'),{
       ...NCC_CONFIG.model, transform:NCC_CONFIG.modelRuntimeTransform, qrPoints:NCC_CONFIG.qrPoints,
       verticalOffsetM:numberOr($('modelVerticalOffset').value,0),
