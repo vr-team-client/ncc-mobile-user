@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#071722">
   <meta name="color-scheme" content="dark">
-  <title>NCC XR — Mobile Indoor PDR · V7.7</title>
-  <link rel="stylesheet" href="./app.css?v=7701">
+  <title>NCC XR — Mobile Indoor PDR · V7.8</title>
+  <link rel="stylesheet" href="./app.css?v=7801">
   <script type="importmap">
   {
     "imports": {
@@ -16,10 +16,10 @@
   }
   </script>
 </head>
-<body><aside style="padding:12px;background:#113948;color:white">NCC V7.7 · رمزگذاری سرتاسری | اتصال اینترنتی مستقل · بدون نیاز به LAN مشترک. کد L74 پذیرفته نمی‌شود.</aside>
+<body><aside style="padding:12px;background:#113948;color:white">NCC V7.8 · رمزگذاری سرتاسری | اتصال اینترنتی مستقل · بدون نیاز به LAN مشترک. کد L74 پذیرفته نمی‌شود.</aside>
 <main>
   <section class="card">
-    <h1>NCC XR — تعیین موقعیت موبایل · V7.7</h1>
+    <h1>NCC XR — تعیین موقعیت موبایل · V7.8</h1>
     <div class="muted">QR Anchor + PDR ساده + نقشه 2D + مدل GLB سه‌بعدی + ارسال زنده به Cesium/XR</div>
     <div class="status">
       <span id="secure" class="pill">Secure Context: …</span>
@@ -61,7 +61,7 @@
       <label>ساختمان<select id="part"><option value="">محوطه / سایر</option></select></label><label>فضا<select id="space"><option value="">نامشخص</option></select></label><datalist id="levels"></datalist><label>طبقه<input list="levels" id="floorId" placeholder="مثال F01"></label>
       <details><summary>تشخیص تغییر طبقه · آزمایشی</summary><label>فشار محلی (hPa)<input id="pressure" type="number" step="0.01"></label><button type="button" id="autoP">شروع / توقف حسگر</button><button type="button" id="zeroP">ثبت مبنا</button><button type="button" id="sampleP">نمونه دستی</button><output id="reading" aria-live="polite"></output></details>
       <details><summary>آواتار سه‌بعدی روی همین گوشی</summary><label>قد به متر<input id="localHeight" type="number" step=".01" min="1" max="2.5" placeholder="قد را وارد کنید"></label><label>مدل شخصی GLB بدون ارسال فایل<input type="file" id="localPerson" accept=".glb"></label></details><label>داده داخلی اختیاری · NCC-Zero.json<input type="file" id="catalog" accept=".json"><output id="result"></output></label>
-      <button id="manualPoint" type="button">مبدأ دستی از فضای انتخابی</button><label>قد (cm)<input id="heightCm" type="number" ></label>
+      <button id="manualPoint" type="button">مبدأ دستی از فضای انتخابی</button><label>قد (cm)<input id="heightCm" type="number" ></label><label>ارتفاع کف آواتار H (m) — مبنای سامانه<input id="avatarFloorHeight" type="number" step="0.01" value="0"></label><label>منبع ارتفاع<select id="avatarHeightMode"><option value="manual">دستی (GPS / PDR / QR)</option><option value="anchor">GPS دستی؛ PDR / QR از مبدأ</option></select></label><small>ارتفاع کف، نه قد شخص؛ همان H ثبت دستی سامانه. مقدار صفر معتبر است.</small>
       <label>وزن (kg)<input id="weightKg" type="number" ></label>
     </div>
     <div class="avatar" style="margin-top:9px"><div id="avatarIcon" class="avatarIcon">👤</div><img id="photoPreview" class="photoPreview" hidden alt="photo"><div><b id="avatarPreview">Avatar: auto</b><div class="muted">اگر کد/نام GLB معتبر وارد شود، آواتار موجود سامانه اولویت دارد؛ عکس فقط fallback است.</div></div></div>
@@ -142,7 +142,7 @@
     <div class="notice">PDR، GPS و QR هر سه قابل ارسال هستند. در Stage107.7 گام اول بلافاصله ارسال می‌شود و سپس اصلاح‌های واقعی با نرخ امن شبکه انجام می‌شوند. نمایش محلی full-rate است، اما اینترنت از یک صف سریال safe-rate استفاده می‌کند. GPS یا QR می‌توانند در میانه مسیر PDR را دوباره Anchor کنند.</div>
     <div class="grid3" style="margin-top:8px">
       <label>ارسال خودکار PDR<select id="autoPdrSend"><option value="on" selected>فعال</option><option value="off">غیرفعال</option></select></label>
-      <label>فاصله اصلاح شبکه (ثانیه)<input id="relayIntervalSec" type="number" min="5" max="60" step="0.5" value="5"></label>
+      <label>فاصله ارسال واقعی اینترنتی (ثانیه؛ حداقل ۵)<input id="relayIntervalSec" type="number" min="5" max="60" step="0.5" value="5"></label>
       <label>وضعیت صف<span id="relayQueueState" class="input-like ltr">READY</span></label>
     </div>
     <div class="toolbar3" style="margin-top:8px"><button id="sendCurrentPosition" class="success">ارسال آخرین موقعیت فعال</button><button id="testRelay">تست اتصال Relay</button><button id="retryRelay">تلاش مجدد Relay</button></div><div class="toolbar1" style="margin-top:8px"><button id="clearRelayBackoff">پاک‌کردن Backoff</button></div>
@@ -152,6 +152,6 @@
     <p id="relayStatus">Relay: آماده</p><div id="log"></div>
   </section>
 </main>
-<script type="module" src="./app.js?v=7701"></script>
+<script type="module" src="./app.js?v=7801"></script>
 </body>
 </html>

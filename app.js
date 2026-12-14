@@ -1,6 +1,6 @@
 import {attach} from "./pressure.js"
 import {anchors} from './anchors.js'
-import {seal} from './secure.js?v=7701'
+import {seal} from './secure.js?v=7801'
 const runId=crypto.randomUUID?.()??String(Date.now())
 let battery=null
 navigator.getBattery?.().then(b=>{const read=()=>battery=Math.round(b.level*100);read();b.addEventListener('levelchange',read)}).catch(()=>{})
@@ -11,11 +11,11 @@ part.onchange=()=>{
  level.value='';document.querySelector('#levels').replaceChildren(...Object.keys(buildings[part.value]||{}).map(f=>new Option(f,f)));level.oninput()
 }
 level.oninput=()=>space.replaceChildren(new Option('نامشخص',''),...(buildings[part.value]?.[level.value]||[]).map(r=>new Option(r,r)))
-import { NCC_CONFIG } from './config.js?v=7701';
-import { wgs84ToUtm39, utm39ToWgs84, normalizeHeading, projectStepCardinalSelfTest } from './utm.js?v=7701';
-import { HeadingFusion } from './headingFusion.js?v=7701';
-import { PdrEngine } from './pdr.js?v=7701';
-import { MobileMap2D } from './map2d.js?v=7701';
+import { NCC_CONFIG } from './config.js?v=7801';
+import { wgs84ToUtm39, utm39ToWgs84, normalizeHeading, projectStepCardinalSelfTest } from './utm.js?v=7801';
+import { HeadingFusion } from './headingFusion.js?v=7801';
+import { PdrEngine } from './pdr.js?v=7801';
+import { MobileMap2D } from './map2d.js?v=7801';
 
 const $ = id => document.getElementById(id);
 const PROFILE_KEY = 'ncc_mobile_profile_stage107';
@@ -114,6 +114,8 @@ function deviceId() {
 function defaultUserId() { return `PHONE_${deviceId().split('_').at(-1)}`; }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
+function manualFloorHeight(){const raw=$('avatarFloorHeight').value;const value=Number(raw);if(raw.trim()===''||!Number.isFinite(value)||Math.abs(value)>10000)throw Error('ارتفاع کف آواتار معتبر نیست');return value;}
+function displayHeight(source,anchor){return $('avatarHeightMode').value==='anchor' && !source.startsWith('gps') && anchor!=null && Number.isFinite(Number(anchor))?Number(anchor):manualFloorHeight();}
 function profile() {
   return {
     user_id: $('userId').value.trim() || defaultUserId(),
@@ -122,6 +124,7 @@ function profile() {
     role: $('role').value,
     avatar_id: $('avatarId').value.trim() || null,
     height_cm: numberOrNull($('heightCm').value),
+    display_height_m: manualFloorHeight(), height_mode: $('avatarHeightMode').value,
     weight_kg: numberOrNull($('weightKg').value),
     floor_id: $('floorId').value.trim() || null,
     device_id: deviceId(),
@@ -166,6 +169,7 @@ function loadProfile() {
   $('role').value = data.role || 'visitor';
   $('avatarId').value = (!data.avatar_id || data.avatar_id==='Habil_v6')?'Esmaiel':data.avatar_id;
   $('heightCm').value = data.height_cm ?? '';
+  $('avatarFloorHeight').value = data.display_height_m ?? 0; $('avatarHeightMode').value = data.height_mode==='anchor'?'anchor':'manual';
   $('weightKg').value = data.weight_kg ?? '';
   part.value=data.building_id||'';part.onchange()
   level.value=data.floor_id||'';level.oninput();space.value=data.room_id||'';
@@ -334,7 +338,7 @@ function displayPdrState(state, appendPath = true) {
     northing: state.northing,
     longitude: geo.longitude,
     latitude: geo.latitude,
-    h: state.h,
+    h: displayHeight('pdr',state.h),
     headingDeg: state.headingDeg,
     stepCount: state.stepCount,
     distanceM: state.distanceM,
@@ -469,7 +473,7 @@ async function publishPdrState(state, source = 'pdr') {
     latitude: geo.latitude,
     longitude: geo.longitude,
     altitude: null,
-    display_altitude: state.h,
+    display_altitude: displayHeight(source,state.h),
     accuracy: null,
     speed: null,
     heading: state.headingDeg,
@@ -526,7 +530,7 @@ function buildMessage(coords, source = 'gps', extra = {}) {
       latitude: numberOrNull(coords.latitude),
       longitude: numberOrNull(coords.longitude),
       altitude: source.startsWith('qr') || source.startsWith('pdr') ? null : numberOrNull(coords.altitude),
-      display_altitude: numberOrNull(coords.display_altitude ?? extra.display_altitude),
+      display_altitude: displayHeight(source,coords.display_altitude ?? extra.display_altitude),
       altitude_accuracy_m: numberOrNull(coords.altitudeAccuracy),
       accuracy_m: (source.startsWith('qr') || source.startsWith('pdr')) ? null : numberOrNull(coords.accuracy),
       speed_mps: source.startsWith('qr') ? 0 : numberOrNull(coords.speed),
@@ -1020,7 +1024,7 @@ async function getFreshGps(){
 }
 function gpsToPosition(pos){
   const c=pos.coords,utm=wgs84ToUtm39(c.longitude,c.latitude);
-  return {source:'gps',captured:pos.timestamp,latitude:c.latitude,longitude:c.longitude,easting:utm.easting,northing:utm.northing,h:0,headingDeg:Number.isFinite(c.heading)?normalizeHeading(c.heading):currentHeading(),accuracy:c.accuracy,altitude:c.altitude,altitudeAccuracy:c.altitudeAccuracy,speed:c.speed};
+  return {source:'gps',captured:pos.timestamp,latitude:c.latitude,longitude:c.longitude,easting:utm.easting,northing:utm.northing,h:manualFloorHeight(),headingDeg:Number.isFinite(c.heading)?normalizeHeading(c.heading):currentHeading(),accuracy:c.accuracy,altitude:c.altitude,altitudeAccuracy:c.altitudeAccuracy,speed:c.speed};
 }
 function showGps(pos){
   latestGps=pos; latestGpsAtMs=Date.now(); $('gpsAsAnchor').disabled=false;
@@ -1029,7 +1033,7 @@ function showGps(pos){
   $('viewerStatus').textContent=`GPS · accuracy ${Number(pos.coords.accuracy).toFixed(1)} m${pos.coords.accuracy>warn?' · ضعیف':''}`;
   return p;
 }
-function gpsPublishPayload(p){return {captured:p.captured,latitude:p.latitude,longitude:p.longitude,altitude:p.altitude,display_altitude:0,accuracy:p.accuracy,altitudeAccuracy:p.altitudeAccuracy,speed:p.speed,heading:p.headingDeg,utm_easting:p.easting,utm_northing:p.northing};}
+function gpsPublishPayload(p){return {captured:p.captured,latitude:p.latitude,longitude:p.longitude,altitude:p.altitude,display_altitude:manualFloorHeight(),accuracy:p.accuracy,altitudeAccuracy:p.altitudeAccuracy,speed:p.speed,heading:p.headingDeg,utm_easting:p.easting,utm_northing:p.northing};}
 async function gpsOnceAndSend(){const pos=await getFreshGps();const p=showGps(pos);await publish(gpsPublishPayload(p),'gps');return p;}
 function reanchorPdr(anchor,label,resume){
   const wasActive=Boolean(resume&&pdr.active);
@@ -1070,14 +1074,14 @@ function startGpsLive(){
   gpsWatchId=navigator.geolocation.watchPosition(pos=>{showGps(pos);gpsPendingLivePosition=pos;},e=>reportError('GPS',e),gpsOptions(true));
   gpsLivePublishTimer=setInterval(()=>{
     void flushGpsLivePending();
-    if(gpsWatchId==null||gpsRefresh77||Date.now()-Number(latestGps?.timestamp||0)<18000||Date.now()-lastFreshRequest77<18000)return;
+    if(gpsWatchId==null||gpsRefresh77||Date.now()-Number(latestGps?.timestamp||0)<5500||Date.now()-lastFreshRequest77<5500)return;
     gpsRefresh77=true;lastFreshRequest77=Date.now();const gen=generation73;
     getFreshGps().then(pos=>{
       if(gen===generation73&&gpsWatchId!=null&&pos.timestamp>Number(latestGps?.timestamp||0)){
         showGps(pos);gpsPendingLivePosition=pos;
       }
     }).catch(e=>reportError('GPS REFRESH',e)).finally(()=>gpsRefresh77=false);
-  },1000);
+  },250);
   $('stopGps').disabled=false;$('startGps').disabled=true;
 }
 
@@ -1172,7 +1176,7 @@ async function ensure3D(){
   if(view3dInitPromise) return view3dInitPromise;
   view3dInitPromise=(async()=>{
     $('modelStatus').textContent='در حال بارگذاری موتور Three.js…';
-    const { MobileBuilding3D } = await import('./view3d.js?v=7701');
+    const { MobileBuilding3D } = await import('./view3d.js?v=7801');
     const instance=new MobileBuilding3D($('view3d'),{
       ...NCC_CONFIG.model, transform:NCC_CONFIG.modelRuntimeTransform, qrPoints:NCC_CONFIG.qrPoints,
       verticalOffsetM:numberOr($('modelVerticalOffset').value,0),
@@ -1224,6 +1228,7 @@ async function applyGpsAsAnchor(){return gpsCorrectPdrAndSend(true);}
 
 // Events
 $('saveProfile').onclick=saveProfile;
+for(const id of ['avatarFloorHeight','avatarHeightMode']) $(id).onchange=()=>{try{saveProfile();if(pdr.active)queuePdrPublish(pdr.snapshot(),'pdr-height',true);else if(gpsWatchId!=null){getFreshGps().then(pos=>{if(gpsWatchId!=null){showGps(pos);gpsPendingLivePosition=pos;void flushGpsLivePending();}}).catch(e=>reportError('HEIGHT GPS',e));}}catch(e){reportError('HEIGHT',e);}};
 $('avatarId').oninput=()=>updatePhotoPreview();
 $('takePhoto').onclick=()=>$('photoInput').click();
 $('photoInput').onchange=async e=>{try{const f=e.target.files?.[0];if(!f)return;userPhotoDataUrl=await compressFacePhoto(f);if(!userPhotoDataUrl||userPhotoDataUrl.length>2450)throw new Error('فشرده‌سازی عکس کافی نبود.');updatePhotoPreview();log(`PHOTO READY chars=${userPhotoDataUrl.length}`);}catch(err){reportError('PHOTO',err);}finally{e.target.value='';}};
